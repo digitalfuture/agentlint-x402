@@ -1,0 +1,240 @@
+import type { Env } from "../types.js";
+import type { LintStore } from "../storage/d1.js";
+import { lintA2ACard, lintMcpManifest, lintX402Spec } from "../linter/engine.js";
+import { enforceX402Payment, sanitizeVerifyReason, type X402RouteSpec } from "../x402/middleware.js";
+import { claimUsdcApiKey } from "../keys/usdc-keys.js";
+
+interface JsonRpcRequest {
+  jsonrpc: "2.0";
+  id?: string | number | null;
+  method: string;
+  params?: Record<string, unknown>;
+}
+
+const MCP_TOOLS = [
+  {
+    name: "agentlint_info",
+    description:
+      "Free tool returning AgentLint capabilities, Base USDC pricing, prepaid API key instructions, and link to AgentGuard security scanner.",
+    inputSchema: { type: "object", properties: {} },
+  },
+  {
+    name: "claim_usdc_api_key",
+    description:
+      "Free self-serve tool: verify a Base Mainnet USDC transfer (>= $0.10) to AgentLint's payTo address and receive (or top up) a prepaid X-API-Key (al_live_...).",
+    inputSchema: {
+      type: "object",
+      required: ["txHash"],
+      properties: {
+        txHash: { type: "string", description: "Base Mainnet USDC transfer txHash (0x...)" },
+        apiKey: { type: "string", description: "Optional existing al_live_... key to top up" },
+      },
+    },
+  },
+  {
+    name: "lint_x402",
+    description:
+      "Paid ($0.001 USDC via x402 or X-API-Key). Validates an x402 v1/v2 PAYMENT-REQUIRED JSON payload or live HTTPS endpoint (catches v2 maxAmountRequired bugs, missing Bazaar extension, CAIP-2 network errors, price caps).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        payload: { type: "object", description: "HTTP 402 PAYMENT-REQUIRED JSON payload" },
+        url: { type: "string", description: "Public HTTPS x402 endpoint URL to probe" },
+        method: { type: "string", enum: ["GET", "POST"] },
+      },
+    },
+  },
+  {
+    name: "lint_mcp_manifest",
+    description:
+      "Paid ($0.001 USDC via x402 or X-API-Key). Validates an Official MCP Registry server.json manifest (<=100 char description, reverse-DNS name, remotes, semver) and optional tools[] array.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        serverJson: { type: "object", description: "Official MCP Registry server.json object" },
+        tools: { type: "array", description: "Optional MCP tools[] definitions list" },
+      },
+    },
+  },
+  {
+    name: "lint_a2a_card",
+    description:
+      "Paid ($0.001 USDC via x402 or X-API-Key). Validates A2A /.well-known/agent.json and OpenAPI 3.1.0 /openapi.json (with x-payment-info for x402scan).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        agentCard: { type: "object", description: "A2A /.well-known/agent.json payload" },
+        openApi: { type: "object", description: "OpenAPI 3.x /openapi.json specification" },
+      },
+    },
+  },
+];
+
+const TOOL_PRICES: Record<string, number> = {
+  lint_x402: 1000,
+  lint_mcp_manifest: 1000,
+  lint_a2a_card: 1000,
+};
+
+function rpcOk(id: string | number | null | undefined, result: unknown, extraHeaders?: Record<string, string>) {
+  return new Response(JSON.stringify({ jsonrpc: "2.0", id: id ?? null, result }), {
+    status: 200,
+    headers: { "Content-Type": "application/json; charset=utf-8", ...extraHeaders },
+  });
+}
+
+function rpcErr(id: string | number | null | undefined, code: number, message: string, status = 200) {
+  return new Response(JSON.stringify({ jsonrpc: "2.0", id: id ?? null, error: { code, message } }), {
+    status,
+    headers: { "Content-Type": "application/json; charset=utf-8" },
+  });
+}
+
+export async function handleMcpRequest(
+  request: Request,
+  env: Env,
+  store: LintStore,
+  fetchFn: typeof fetch = fetch
+): Promise<Response> {
+  let body: JsonRpcRequest;
+  try {
+    body = (await request.json()) as JsonRpcRequest;
+  } catch {
+    return rpcErr(null, -32700, "Parse error: invalid JSON", 400);
+  }
+  if (body.jsonrpc !== "2.0" || typeof body.method !== "string") {
+    return rpcErr(body.id, -32600, "Invalid JSON-RPC 2.0 request", 400);
+  }
+
+  if (body.method === "initialize") {
+    return rpcOk(body.id, {
+      protocolVersion: "2025-03-26",
+      capabilities: { tools: {} },
+      serverInfo: { name: env.APP_NAME || "AgentLint", version: env.APP_VERSION || "0.1.0" },
+    });
+  }
+  if (body.method === "ping") return rpcOk(body.id, {});
+  if (body.method === "tools/list") return rpcOk(body.id, { tools: MCP_TOOLS });
+
+  if (body.method === "tools/call") {
+    const params = body.params ?? {};
+    const toolName = String(params.name ?? "");
+    const args = (params.arguments ?? {}) as Record<string, unknown>;
+    const rpcMeta =
+      params._meta && typeof params._meta === "object"
+        ? (params._meta as Record<string, unknown>)
+        : undefined;
+
+    if (toolName === "agentlint_info") {
+      await store.recordMetric("/mcp:agentlint_info", "free");
+      return rpcOk(body.id, {
+        content: [
+          {
+            type: "text",
+            text: JSON.stringify(
+              {
+                name: env.APP_NAME || "AgentLint",
+                version: env.APP_VERSION || "0.1.0",
+                network: env.X402_NETWORK || "eip155:8453",
+                payTo: env.PAY_TO_ADDRESS || null,
+                paidTools: { lint_x402: "$0.001", lint_mcp_manifest: "$0.001", lint_a2a_card: "$0.001" },
+                companionSecurityScanner: "https://agentguard.pulauberapi.workers.dev",
+                radarDirectory: "https://agentguard.pulauberapi.workers.dev/radar",
+                paymentMethods: [
+                  "x402 v2 / v1 header (PAYMENT-SIGNATURE / X-PAYMENT) or MCP params._meta['x402/payment']",
+                  "Prepaid Base USDC API Key (X-API-Key: al_live_... via claim_usdc_api_key or POST /v1/keys/claim)",
+                ],
+              },
+              null,
+              2
+            ),
+          },
+        ],
+      });
+    }
+
+    if (toolName === "claim_usdc_api_key") {
+      const claimed = await claimUsdcApiKey(
+        {
+          txHash: typeof args.txHash === "string" ? args.txHash : undefined,
+          apiKey: typeof args.apiKey === "string" ? args.apiKey : undefined,
+        },
+        env,
+        store,
+        fetchFn
+      );
+      await store.recordMetric("/mcp:claim_usdc_api_key", claimed.ok ? "free" : "error");
+      return rpcOk(body.id, {
+        isError: !claimed.ok,
+        content: [{ type: "text", text: JSON.stringify(claimed, null, 2) }],
+      });
+    }
+
+    const price = TOOL_PRICES[toolName];
+    if (!price) return rpcErr(body.id, -32601, `Unknown MCP tool: ${toolName}`);
+
+    const spec: X402RouteSpec = {
+      path: `/mcp#${toolName}`,
+      method: "POST",
+      priceMicroUsdc: price,
+      description: `AgentLint MCP tool ${toolName}`,
+      inputSchema: MCP_TOOLS.find((t) => t.name === toolName)?.inputSchema ?? {},
+      outputExample: { spec: "x402", pass: true, score: 100, grade: "A" },
+    };
+
+    const pay = await enforceX402Payment(request, spec, env, fetchFn, { store, rpcMeta });
+    if (!pay.allowed && pay.response402) {
+      await store.recordMetric(
+        pay.verifyRejected
+          ? `/mcp:${toolName}:verify_rejected:${sanitizeVerifyReason(pay.verifyReason)}`
+          : `/mcp:${toolName}`,
+        pay.verifyRejected ? "error" : "challenge_402"
+      );
+      return pay.response402;
+    }
+
+    let result: unknown;
+    try {
+      if (toolName === "lint_x402") {
+        result = await lintX402Spec(
+          {
+            payload: args.payload && typeof args.payload === "object" ? (args.payload as Record<string, unknown>) : undefined,
+            url: typeof args.url === "string" ? args.url : undefined,
+            method: args.method === "GET" ? "GET" : "POST",
+          },
+          fetchFn
+        );
+      } else if (toolName === "lint_mcp_manifest") {
+        result = lintMcpManifest({
+          serverJson: args.serverJson && typeof args.serverJson === "object" ? (args.serverJson as Record<string, unknown>) : undefined,
+          tools: Array.isArray(args.tools) ? (args.tools as Array<Record<string, unknown>>) : undefined,
+        });
+      } else if (toolName === "lint_a2a_card") {
+        result = lintA2ACard({
+          agentCard: args.agentCard && typeof args.agentCard === "object" ? (args.agentCard as Record<string, unknown>) : undefined,
+          openApi: args.openApi && typeof args.openApi === "object" ? (args.openApi as Record<string, unknown>) : undefined,
+        });
+      }
+    } catch (err) {
+      await store.recordMetric(`/mcp:${toolName}`, "error");
+      return rpcErr(body.id, -32000, err instanceof Error ? err.message : "Tool execution failed");
+    }
+
+    const extraHeaders: Record<string, string> = {};
+    if (pay.paid && pay.settle) {
+      const settled = await pay.settle();
+      if (settled.paymentResponseHeader) extraHeaders["PAYMENT-RESPONSE"] = settled.paymentResponseHeader;
+      if (typeof settled.remainingBalanceMicroUsdc === "number") {
+        extraHeaders["X-AgentLint-Balance-MicroUsdc"] = String(settled.remainingBalanceMicroUsdc);
+      }
+      const routeLabel = pay.paymentMethod === "api_key" ? `/mcp:${toolName}:key` : `/mcp:${toolName}`;
+      await store.recordMetric(routeLabel, "paid", settled.ok ? price : 0);
+    } else {
+      await store.recordMetric(`/mcp:${toolName}`, "free");
+    }
+
+    return rpcOk(body.id, { content: [{ type: "text", text: JSON.stringify(result, null, 2) }] }, extraHeaders);
+  }
+
+  return rpcErr(body.id, -32601, `Method not found: ${body.method}`);
+}
