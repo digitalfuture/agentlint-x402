@@ -274,3 +274,110 @@ test("x402 pure v2 402 challenge, Self-Serve al_live_ API key claim & deduction,
   const tools = ((await listRes.json()) as { result: { tools: unknown[] } }).result.tools;
   assert.equal(tools.length, 5);
 });
+
+test("Polar.sh DF_LIVE_ key provisions $5 once, caches, debits, and rejects revoked/unknown keys", async () => {
+  const store = new MemoryLintStore();
+  let polarCalls = 0;
+
+  const mockPolarFetch: typeof fetch = async (input, init) => {
+    const u = String(input);
+    if (u.includes("api.polar.sh/v1/customer-portal/license-keys/validate")) {
+      polarCalls += 1;
+      const body = JSON.parse(String(init?.body || "{}")) as { key?: string };
+      if (body.key === "DF_LIVE_-TEST-STARTER") {
+        return new Response(
+          JSON.stringify({
+            id: "lk_lint_1",
+            customer_id: "cust_1",
+            benefit_id: "264ca6aa-96c5-4e1b-8a08-b2554665327d",
+            display_key: "DF_LIVE_-****-STARTER",
+            status: "granted",
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        );
+      }
+      if (body.key === "DF_LIVE_-REVOKED-0001") {
+        return new Response(
+          JSON.stringify({ id: "lk_rev_1", benefit_id: "264ca6aa-96c5-4e1b-8a08-b2554665327d", status: "revoked" }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        );
+      }
+      return new Response(JSON.stringify({ error: "ResourceNotFound" }), { status: 404 });
+    }
+    throw new Error(`Unexpected fetch: ${u}`);
+  };
+
+  const r1 = await handleRequest(
+    new Request("https://lint.example/v1/lint/mcp", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-API-Key": "DF_LIVE_-TEST-STARTER" },
+      body: JSON.stringify({
+        serverJson: {
+          $schema: "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+          name: "io.github.demo/ok",
+          description: "Valid short description",
+          version: "1.0.0",
+          repository: { url: "https://github.com/demo/ok" },
+          remotes: [{ type: "streamable-http", url: "https://demo.example/mcp" }],
+        },
+      }),
+    }),
+    TEST_ENV,
+    { store, fetchFn: mockPolarFetch }
+  );
+  assert.equal(r1.status, 200);
+  assert.equal(r1.headers.get("x-agentlint-balance-microusdc"), "4999000");
+  assert.equal(polarCalls, 1);
+
+  const r2 = await handleRequest(
+    new Request("https://lint.example/v1/lint/mcp", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-API-Key": "DF_LIVE_-TEST-STARTER" },
+      body: JSON.stringify({
+        serverJson: {
+          $schema: "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+          name: "io.github.demo/ok",
+          description: "Valid short description",
+          version: "1.0.0",
+          repository: { url: "https://github.com/demo/ok" },
+          remotes: [{ type: "streamable-http", url: "https://demo.example/mcp" }],
+        },
+      }),
+    }),
+    TEST_ENV,
+    { store, fetchFn: mockPolarFetch }
+  );
+  assert.equal(r2.status, 200);
+  assert.equal(r2.headers.get("x-agentlint-balance-microusdc"), "4998000");
+  assert.equal(polarCalls, 1);
+
+  const bal = await handleRequest(
+    new Request("https://lint.example/v1/keys/balance", {
+      method: "GET",
+      headers: { "X-API-Key": "DF_LIVE_-TEST-STARTER" },
+    }),
+    TEST_ENV,
+    { store, fetchFn: mockPolarFetch }
+  );
+  assert.equal(bal.status, 200);
+  assert.equal(((await bal.json()) as { balanceMicroUsdc: number }).balanceMicroUsdc, 4998000);
+  assert.equal(polarCalls, 1);
+
+  for (const badKey of ["DF_LIVE_-REVOKED-0001", "DF_LIVE_-UNKNOWN-9999"]) {
+    const rb = await handleRequest(
+      new Request("https://lint.example/v1/lint/x402", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-API-Key": badKey },
+        body: JSON.stringify({ payload: {} }),
+      }),
+      TEST_ENV,
+      { store, fetchFn: mockPolarFetch }
+    );
+    assert.equal(rb.status, 402);
+    const bj = (await rb.json()) as { alternativePayment: { cardCheckout: { checkoutUrl: string } } };
+    assert.equal(
+      bj.alternativePayment.cardCheckout.checkoutUrl,
+      "https://buy.polar.sh/polar_cl_FJa66QZyMpP1QpVxGxYcrYiz4Qd4GBmGywNSV1uySi6"
+    );
+  }
+});

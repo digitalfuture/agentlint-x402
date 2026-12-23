@@ -3,6 +3,7 @@ import { getStore, type LintStore } from "./storage/d1.js";
 import { lintA2ACard, lintMcpManifest, lintX402Spec } from "./linter/engine.js";
 import { enforceX402Payment, sanitizeVerifyReason, type X402RouteSpec } from "./x402/middleware.js";
 import { claimUsdcApiKey, extractApiKey, lookupApiKeyBalance } from "./keys/usdc-keys.js";
+import { D1PolarBillingStore, isPolarApiKey, resolvePolarApiKey } from "./keys/polar-keys.js";
 import { handleMcpRequest } from "./mcp/handler.js";
 import { buildAgentCard, buildLlmsTxt, buildX402DiscoveryJson, renderLandingHtml } from "./web/landing.js";
 
@@ -239,11 +240,21 @@ export async function handleRequest(request: Request, env: Env, deps: HandlerDep
     const apiKey = extractApiKey(request);
     if (!apiKey) {
       return jsonResponse(
-        { error: "Pass X-API-Key: al_live_... (or Authorization: Bearer al_live_...) header." },
+        { error: "Pass X-API-Key: al_live_... or DF_LIVE_-... (or Authorization: Bearer al_live_...) header." },
         401
       );
     }
-    const rec = await lookupApiKeyBalance(apiKey, store);
+    let rec = null;
+    if (isPolarApiKey(apiKey)) {
+      const billingStore = env.BILLING_DB ? new D1PolarBillingStore(env.BILLING_DB) : store;
+      const resolved = await resolvePolarApiKey(apiKey, billingStore, fetchFn);
+      if (!resolved.ok || !resolved.record) {
+        return jsonResponse({ error: "API key not found or inactive.", reason: resolved.reason || "api_key_invalid" }, 404);
+      }
+      rec = resolved.record;
+    } else {
+      rec = await lookupApiKeyBalance(apiKey, store);
+    }
     if (!rec) return jsonResponse({ error: "API key not found." }, 404);
     await store.recordMetric("/v1/keys/balance", "free");
     return jsonResponse({
