@@ -1,5 +1,16 @@
 # AgentLint (`agentlint-x402`)
 
+
+<!-- QUICK_PAY_START -->
+## Quick Payment Options (Card or Crypto)
+
+- **💳 Card / Apple Pay (No crypto wallet required):** Buy a prepaid credit pack (**$5 / $10 / $20**, never expires) via [**Polar.sh Checkout**](https://buy.polar.sh/polar_cl_FJa66QZyMpP1QpVxGxYcrYiz4Qd4GBmGywNSV1uySi6) and pass `X-API-Key: DF_LIVE_-...` across **all 8 DigitalFuture REST API & Remote MCP services**.
+- **⚡ Dual-Rail `x402` USDC (Pay-Per-Call, Zero API Key):**
+  - **Base Mainnet (`eip155:8453`):** `0x09E9519dC2b8492E5A272945e15d70199B8aF6B4`
+  - **Solana Mainnet (`solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp`):** `5Krb4iAfhSUapx3Bq6P21WDRLGgCkpGPfHMexaM1kqKy`
+- **Pair with AgentGuard ML Scanner & Radar:** https://agentguard.pulauberapi.workers.dev/benchmark
+<!-- QUICK_PAY_END -->
+
 Deterministic **x402 v1/v2**, **Official MCP Registry `server.json`**, and **A2A / OpenAPI 3.1.0** spec validator for AI agent developers — live on Cloudflare Workers Free + D1, payable via **x402 (Base Mainnet USDC)** or **Self-Serve Prepaid USDC API Keys (`al_live_`)**.
 
 - **Live API & Demo:** `https://agentlint.pulauberapi.workers.dev`
