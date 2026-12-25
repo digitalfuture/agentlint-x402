@@ -15,12 +15,15 @@ interface JsonRpcRequest {
 const MCP_TOOLS = [
   {
     name: "agentlint_info",
+    title: "AgentLint Info & Pricing",
     description:
       "Free tool returning AgentLint capabilities, Base USDC pricing, prepaid API key instructions, and link to AgentGuard security scanner.",
     inputSchema: { type: "object", properties: {} },
+    annotations: { title: "AgentLint Info & Pricing", readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   },
   {
     name: "claim_usdc_api_key",
+    title: "Claim Prepaid Base USDC API Key",
     description:
       "Free self-serve tool: verify a Base Mainnet USDC transfer (>= $0.10) to AgentLint's payTo address and receive (or top up) a prepaid X-API-Key (al_live_...).",
     inputSchema: {
@@ -31,9 +34,11 @@ const MCP_TOOLS = [
         apiKey: { type: "string", description: "Optional existing al_live_... key to top up" },
       },
     },
+    annotations: { title: "Claim Prepaid Base USDC API Key", readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
   },
   {
     name: "lint_x402",
+    title: "Lint x402 v1/v2 Payload or Endpoint",
     description:
       "Paid ($0.001 USDC via x402 or X-API-Key). Validates an x402 v1/v2 PAYMENT-REQUIRED JSON payload or live HTTPS endpoint (catches v2 maxAmountRequired bugs, missing Bazaar extension, CAIP-2 network errors, price caps).",
     inputSchema: {
@@ -44,9 +49,11 @@ const MCP_TOOLS = [
         method: { type: "string", enum: ["GET", "POST"] },
       },
     },
+    annotations: { title: "Lint x402 v1/v2 Payload or Endpoint", readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
   },
   {
     name: "lint_mcp_manifest",
+    title: "Lint MCP Registry server.json & Tools",
     description:
       "Paid ($0.001 USDC via x402 or X-API-Key). Validates an Official MCP Registry server.json manifest (<=100 char description, reverse-DNS name, remotes, semver) and optional tools[] array.",
     inputSchema: {
@@ -56,9 +63,11 @@ const MCP_TOOLS = [
         tools: { type: "array", description: "Optional MCP tools[] definitions list" },
       },
     },
+    annotations: { title: "Lint MCP Registry server.json & Tools", readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   },
   {
     name: "lint_a2a_card",
+    title: "Lint A2A agent.json & OpenAPI 3.1",
     description:
       "Paid ($0.001 USDC via x402 or X-API-Key). Validates A2A /.well-known/agent.json and OpenAPI 3.1.0 /openapi.json (with x-payment-info for x402scan).",
     inputSchema: {
@@ -68,6 +77,7 @@ const MCP_TOOLS = [
         openApi: { type: "object", description: "OpenAPI 3.x /openapi.json specification" },
       },
     },
+    annotations: { title: "Lint A2A agent.json & OpenAPI 3.1", readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   },
 ];
 
