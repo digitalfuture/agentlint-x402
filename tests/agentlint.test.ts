@@ -381,3 +381,53 @@ test("Polar.sh DF_LIVE_ key provisions $5 once, caches, debits, and rejects revo
     );
   }
 });
+
+test("Dual-rail x402 offers Base + Solana Mainnet USDC and matches Solana v2 paymentRequirements", async () => {
+  const store = new MemoryLintStore();
+  const c402 = await handleRequest(
+    new Request("https://lint.example/v1/lint/x402", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ payload: {} }),
+    }),
+    TEST_ENV,
+    { store }
+  );
+  const cj = (await c402.json()) as { accepts: Array<Record<string, unknown>> };
+  assert.equal(cj.accepts.length, 2);
+  assert.equal(cj.accepts[0].network, "eip155:8453");
+  assert.equal(cj.accepts[1].network, "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp");
+  assert.equal(cj.accepts[1].payTo, "5Krb4iAfhSUapx3Bq6P21WDRLGgCkpGPfHMexaM1kqKy");
+  assert.equal("maxAmountRequired" in cj.accepts[1], false);
+
+  let verifyNet = "";
+  const mockFac: typeof fetch = async (input, init) => {
+    const u = String(input);
+    const body = JSON.parse(String(init?.body || "{}")) as { paymentRequirements: { network: string } };
+    if (u.endsWith("/verify")) {
+      verifyNet = body.paymentRequirements.network;
+      return new Response(JSON.stringify({ isValid: true }), { status: 200 });
+    }
+    return new Response(JSON.stringify({ success: true, transaction: "sol_tx_2" }), { status: 200 });
+  };
+
+  const solSig = Buffer.from(
+    JSON.stringify({
+      x402Version: 2,
+      accepted: { scheme: "exact", network: "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp" },
+      payload: { transaction: "BASE64TX" },
+    })
+  ).toString("base64");
+
+  const paid = await handleRequest(
+    new Request("https://lint.example/v1/lint/x402", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "PAYMENT-SIGNATURE": solSig },
+      body: JSON.stringify({ payload: {} }),
+    }),
+    TEST_ENV,
+    { store, fetchFn: mockFac }
+  );
+  assert.equal(paid.status, 200);
+  assert.equal(verifyNet, "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp");
+});
