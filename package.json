@@ -1,6 +1,6 @@
 {
   "name": "agentlint-x402",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "Deterministic x402 v1/v2, Official MCP Registry server.json, and A2A/OpenAPI spec linter for AI agent developers via x402 (USDC on Base) and Remote MCP.",
   "type": "module",

@@ -3,7 +3,7 @@
   "name": "io.github.digitalfuture/agentlint-x402",
   "title": "AgentLint — x402, MCP & A2A Spec Validator",
   "description": "Validate x402 v1/v2, MCP server.json & A2A/OpenAPI discovery specs before listing (Base USDC).",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "repository": {
     "url": "https://github.com/digitalfuture/agentlint-x402",
     "source": "github"

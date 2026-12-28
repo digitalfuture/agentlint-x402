@@ -12,26 +12,36 @@ interface JsonRpcRequest {
   params?: Record<string, unknown>;
 }
 
+const TOOL_ALIASES: Record<string, string> = {
+  agentlint_info: "get_agentlint_info",
+};
+
 const MCP_TOOLS = [
   {
-    name: "agentlint_info",
-    title: "AgentLint Info & Pricing",
+    name: "get_agentlint_info",
+    title: "Get AgentLint Info & Pricing",
     description:
-      "Free tool returning AgentLint capabilities, Base USDC pricing, prepaid API key instructions, and link to AgentGuard security scanner.",
+      "Free tool returning AgentLint capabilities, live Base & Solana USDC pricing (x402 or prepaid al_live_ API keys), Polar.sh card credits, storefront links, and link to AgentGuard security scanner. Returns JSON with name, version, paidTools, storefronts, and paymentMethods; never fails on valid JSON-RPC calls.",
     inputSchema: { type: "object", properties: {} },
-    annotations: { title: "AgentLint Info & Pricing", readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    annotations: { title: "Get AgentLint Info & Pricing", readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   },
   {
     name: "claim_usdc_api_key",
     title: "Claim Prepaid Base USDC API Key",
     description:
-      "Free self-serve tool: verify a Base Mainnet USDC transfer (>= $0.10) to AgentLint's payTo address and receive (or top up) a prepaid X-API-Key (al_live_...).",
+      "Free self-serve tool: verify a Base Mainnet USDC transfer (>= $0.10) to AgentLint's payTo address and receive (or top up) a prepaid X-API-Key (al_live_...). Returns JSON with ok, apiKey, and balanceMicroUsdc; returns isError=true if txHash is invalid, already claimed, or below $0.10 USDC.",
     inputSchema: {
       type: "object",
       required: ["txHash"],
       properties: {
-        txHash: { type: "string", description: "Base Mainnet USDC transfer txHash (0x...)" },
-        apiKey: { type: "string", description: "Optional existing al_live_... key to top up" },
+        txHash: {
+          type: "string",
+          description: "Base Mainnet 0x transaction hash (66-char hex) of a confirmed USDC transfer (>= $0.10) to AgentLint PAY_TO_ADDRESS.",
+        },
+        apiKey: {
+          type: "string",
+          description: "Optional existing al_live_... API key to top up instead of issuing a new key.",
+        },
       },
     },
     annotations: { title: "Claim Prepaid Base USDC API Key", readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
@@ -40,13 +50,17 @@ const MCP_TOOLS = [
     name: "lint_x402",
     title: "Lint x402 v1/v2 Payload or Endpoint",
     description:
-      "Paid ($0.001 USDC via x402 or X-API-Key). Validates an x402 v1/v2 PAYMENT-REQUIRED JSON payload or live HTTPS endpoint (catches v2 maxAmountRequired bugs, missing Bazaar extension, CAIP-2 network errors, price caps).",
+      "Paid ($0.001 USDC via x402 or X-API-Key). Validates an x402 v1/v2 PAYMENT-REQUIRED JSON payload or live HTTPS endpoint (catches v2 maxAmountRequired bugs, missing Bazaar extension, CAIP-2 network errors, price caps). Returns JSON with pass, score (0-100), grade, and issues[]; returns HTTP 402 if unpaid.",
     inputSchema: {
       type: "object",
       properties: {
-        payload: { type: "object", description: "HTTP 402 PAYMENT-REQUIRED JSON payload" },
-        url: { type: "string", description: "Public HTTPS x402 endpoint URL to probe" },
-        method: { type: "string", enum: ["GET", "POST"] },
+        payload: { type: "object", description: "HTTP 402 PAYMENT-REQUIRED JSON payload object to validate offline." },
+        url: { type: "string", description: "Public HTTPS x402 endpoint URL to probe and lint live." },
+        method: {
+          type: "string",
+          enum: ["GET", "POST"],
+          description: "HTTP method to use when probing url for a 402 response (default 'POST').",
+        },
       },
     },
     annotations: { title: "Lint x402 v1/v2 Payload or Endpoint", readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
@@ -55,12 +69,12 @@ const MCP_TOOLS = [
     name: "lint_mcp_manifest",
     title: "Lint MCP Registry server.json & Tools",
     description:
-      "Paid ($0.001 USDC via x402 or X-API-Key). Validates an Official MCP Registry server.json manifest (<=100 char description, reverse-DNS name, remotes, semver) and optional tools[] array.",
+      "Paid ($0.001 USDC via x402 or X-API-Key). Validates an Official MCP Registry server.json manifest (<=100 char description, reverse-DNS name, remotes, semver) and optional tools[] array (annotations, naming consistency). Returns JSON with pass, score (0-100), grade, and issues[]; returns HTTP 402 if unpaid.",
     inputSchema: {
       type: "object",
       properties: {
-        serverJson: { type: "object", description: "Official MCP Registry server.json object" },
-        tools: { type: "array", description: "Optional MCP tools[] definitions list" },
+        serverJson: { type: "object", description: "Official MCP Registry server.json manifest object." },
+        tools: { type: "array", description: "Optional MCP tools[] definitions array returned by tools/list." },
       },
     },
     annotations: { title: "Lint MCP Registry server.json & Tools", readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
@@ -69,12 +83,12 @@ const MCP_TOOLS = [
     name: "lint_a2a_card",
     title: "Lint A2A agent.json & OpenAPI 3.1",
     description:
-      "Paid ($0.001 USDC via x402 or X-API-Key). Validates A2A /.well-known/agent.json and OpenAPI 3.1.0 /openapi.json (with x-payment-info for x402scan).",
+      "Paid ($0.001 USDC via x402 or X-API-Key). Validates A2A /.well-known/agent.json and OpenAPI 3.1.0 /openapi.json (with x-payment-info for x402scan). Returns JSON with pass, score (0-100), grade, and issues[]; returns HTTP 402 if unpaid.",
     inputSchema: {
       type: "object",
       properties: {
-        agentCard: { type: "object", description: "A2A /.well-known/agent.json payload" },
-        openApi: { type: "object", description: "OpenAPI 3.x /openapi.json specification" },
+        agentCard: { type: "object", description: "A2A /.well-known/agent.json card object to validate." },
+        openApi: { type: "object", description: "OpenAPI 3.x /openapi.json specification object to validate." },
       },
     },
     annotations: { title: "Lint A2A agent.json & OpenAPI 3.1", readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
@@ -121,7 +135,7 @@ export async function handleMcpRequest(
     return rpcOk(body.id, {
       protocolVersion: "2025-03-26",
       capabilities: { tools: {} },
-      serverInfo: { name: env.APP_NAME || "AgentLint", version: env.APP_VERSION || "0.1.0" },
+      serverInfo: { name: env.APP_NAME || "AgentLint", version: env.APP_VERSION || "0.1.1" },
     });
   }
   if (body.method === "ping") return rpcOk(body.id, {});
@@ -129,15 +143,16 @@ export async function handleMcpRequest(
 
   if (body.method === "tools/call") {
     const params = body.params ?? {};
-    const toolName = String(params.name ?? "");
+    const rawToolName = String(params.name ?? "");
+    const toolName = TOOL_ALIASES[rawToolName] ?? rawToolName;
     const args = (params.arguments ?? {}) as Record<string, unknown>;
     const rpcMeta =
       params._meta && typeof params._meta === "object"
         ? (params._meta as Record<string, unknown>)
         : undefined;
 
-    if (toolName === "agentlint_info") {
-      await store.recordMetric("/mcp:agentlint_info", "free");
+    if (toolName === "get_agentlint_info") {
+      await store.recordMetric("/mcp:get_agentlint_info", "free");
       return rpcOk(body.id, {
         content: [
           {
@@ -145,13 +160,22 @@ export async function handleMcpRequest(
             text: JSON.stringify(
               {
                 name: env.APP_NAME || "AgentLint",
-                version: env.APP_VERSION || "0.1.0",
+                version: env.APP_VERSION || "0.1.1",
+                brandPortal: "https://digitalfuture.cloud.run",
                 network: env.X402_NETWORK || "eip155:8453",
                 payTo: env.PAY_TO_ADDRESS || null,
                 paidTools: { lint_x402: "$0.001", lint_mcp_manifest: "$0.001", lint_a2a_card: "$0.001" },
                 companionSecurityScanner: "https://agentguard.pulauberapi.workers.dev",
                 radarDirectory: "https://agentguard.pulauberapi.workers.dev/radar",
                 cardPaymentUrl: POLAR_CHECKOUT_URL,
+                storefronts: {
+                  agensiSkill: {
+                    name: "x402, MCP server.json and OpenAPI 3.1 Spec Auditor",
+                    priceUsd: 5,
+                    url: "https://www.agensi.io/skills/x402-mcp-server-json-and-openapi-3-1-spec-auditor",
+                  },
+                  creatorStorefront: "https://www.agensi.io/creators/digitalfuture",
+                },
                 paymentMethods: [
                   `Card / Apple Pay Prepaid Key (X-API-Key: DF_LIVE_-... via ${POLAR_CHECKOUT_URL} — works across all 8 DigitalFuture services)`,
                   "x402 v2 / v1 (Base USDC eip155:8453 & Solana USDC solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp) via PAYMENT-SIGNATURE / X-PAYMENT or MCP params._meta['x402/payment']",

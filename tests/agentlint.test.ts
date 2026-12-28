@@ -271,8 +271,56 @@ test("x402 pure v2 402 challenge, Self-Serve al_live_ API key claim & deduction,
     TEST_ENV,
     { store }
   );
-  const tools = ((await listRes.json()) as { result: { tools: unknown[] } }).result.tools;
-  assert.equal(tools.length, 5);
+  const tools = (
+    (await listRes.json()) as {
+      result: {
+        tools: Array<{
+          name: string;
+          title?: string;
+          annotations?: Record<string, unknown>;
+          inputSchema?: { properties?: Record<string, { description?: string }> };
+        }>;
+      };
+    }
+  ).result.tools;
+  assert.deepEqual(
+    tools.map((t) => t.name),
+    ["get_agentlint_info", "claim_usdc_api_key", "lint_x402", "lint_mcp_manifest", "lint_a2a_card"]
+  );
+  for (const tool of tools) {
+    assert.ok(tool.title && tool.title.length > 0, `Missing title on ${tool.name}`);
+    assert.ok(tool.annotations, `Missing annotations on ${tool.name}`);
+    for (const [p, d] of Object.entries(tool.inputSchema?.properties ?? {})) {
+      assert.ok(d.description && d.description.length > 5, `Missing description on ${tool.name}.${p}`);
+    }
+  }
+  const infoRes = await handleRequest(
+    new Request("https://lint.example/mcp", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "get_agentlint_info", arguments: {} } }),
+    }),
+    TEST_ENV,
+    { store }
+  );
+  assert.equal(infoRes.status, 200);
+  const infoPayload = JSON.parse(((await infoRes.json()) as { result: { content: Array<{ text: string }> } }).result.content[0].text) as {
+    brandPortal: string;
+    storefronts: { agensiSkill: { priceUsd: number } };
+  };
+  assert.equal(infoPayload.brandPortal, "https://digitalfuture.cloud.run");
+  assert.equal(infoPayload.storefronts.agensiSkill.priceUsd, 5);
+  const aliasRes = await handleRequest(
+    new Request("https://lint.example/mcp", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "agentlint_info", arguments: {} } }),
+    }),
+    TEST_ENV,
+    { store }
+  );
+  assert.equal(aliasRes.status, 200);
+  assert.ok(((await aliasRes.json()) as { result: { content: Array<{ text: string }> } }).result.content[0].text.includes("AgentLint"));
 });
 
 test("Polar.sh DF_LIVE_ key provisions $5 once, caches, debits, and rejects revoked/unknown keys", async () => {
