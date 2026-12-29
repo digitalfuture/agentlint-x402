@@ -9,6 +9,7 @@
   - **Base Mainnet (`eip155:8453`):** `0x09E9519dC2b8492E5A272945e15d70199B8aF6B4`
   - **Solana Mainnet (`solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp`):** `5Krb4iAfhSUapx3Bq6P21WDRLGgCkpGPfHMexaM1kqKy`
 - **Pair with AgentGuard ML Scanner & Radar:** https://agentguard.pulauberapi.workers.dev/benchmark
+- **🚀 30-Second Quickstart (Claude Code, Cursor, LangGraph, OpenAI Agents):** https://github.com/digitalfuture/mcp-x402-quickstart
 <!-- QUICK_PAY_END -->
 
 Deterministic **x402 v1/v2**, **Official MCP Registry `server.json`**, and **A2A / OpenAPI 3.1.0** spec validator for AI agent developers — live on Cloudflare Workers Free + D1, payable via **x402 (Base Mainnet USDC)** or **Self-Serve Prepaid USDC API Keys (`al_live_`)**.
