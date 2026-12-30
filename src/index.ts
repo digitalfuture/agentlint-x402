@@ -116,6 +116,14 @@ export async function handleRequest(request: Request, env: Env, deps: HandlerDep
   if (request.method === "GET" && path === "/.well-known/x402.json") {
     return jsonResponse(buildX402DiscoveryJson(url.origin, env));
   }
+  if (request.method === "GET" && path === "/.well-known/paidbybots-claim.txt") {
+    return withCors(
+      new Response("paidbybots-claim: 8d3aac3e08bd8917ae16dca901f74c487b48913d022079c779dae4436ee3f916\n", {
+        status: 200,
+        headers: { "Content-Type": "text/plain; charset=utf-8" },
+      })
+    );
+  }
   if (request.method === "GET" && path === "/.well-known/x402") {
     return jsonResponse({
       version: 1,
