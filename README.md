@@ -1,5 +1,6 @@
 # AgentLint (`agentlint-x402`)
 
+[![AgentLint — Serverdex Report Card](https://serverdex.io/server/io-github-digitalfuture-agentlint-x402/report-badge.svg)](https://serverdex.io/server/io-github-digitalfuture-agentlint-x402?utm_source=report-badge)
 
 <!-- QUICK_PAY_START -->
 ## Quick Payment Options (Card or Crypto)

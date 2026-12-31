@@ -154,6 +154,7 @@ export function renderLandingHtml(origin: string, env: Env): string {
       <a href="/llms.txt">llms.txt</a>
       <a href="/health">Health</a>
       <a href="https://github.com/digitalfuture/agentlint-x402">GitHub</a>
+      <a href="https://serverdex.io/server/io-github-digitalfuture-agentlint-x402?utm_source=badge">Serverdex</a>
     </div>
 
     <div class="grid">
