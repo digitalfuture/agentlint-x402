@@ -161,7 +161,7 @@ export async function handleMcpRequest(
               {
                 name: env.APP_NAME || "AgentLint",
                 version: env.APP_VERSION || "0.1.1",
-                brandPortal: "https://digitalfuture.cloud.run",
+                brandPortal: "https://digitalfuture.app",
                 network: env.X402_NETWORK || "eip155:8453",
                 payTo: env.PAY_TO_ADDRESS || null,
                 paidTools: { lint_x402: "$0.001", lint_mcp_manifest: "$0.001", lint_a2a_card: "$0.001" },

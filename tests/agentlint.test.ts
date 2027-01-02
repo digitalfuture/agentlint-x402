@@ -308,7 +308,7 @@ test("x402 pure v2 402 challenge, Self-Serve al_live_ API key claim & deduction,
     brandPortal: string;
     storefronts: { agensiSkill: { priceUsd: number } };
   };
-  assert.equal(infoPayload.brandPortal, "https://digitalfuture.cloud.run");
+  assert.equal(infoPayload.brandPortal, "https://digitalfuture.app");
   assert.equal(infoPayload.storefronts.agensiSkill.priceUsd, 5);
   const aliasRes = await handleRequest(
     new Request("https://lint.example/mcp", {
